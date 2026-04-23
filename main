@@ -1,0 +1,54 @@
+import random
+
+def grid_generator(grid_size, obstacle_density, weight_range, goal_states, random_seed):
+    # 1. Αρχικοποίηση γεννήτριας τυχαίων αριθμών με το seed [cite: 84, 86]
+    random.seed(random_seed)
+    
+    # 2. Δημιουργία άδειου πλέγματος και πίνακα κοστών [cite: 80, 82]
+    # Το πλέγμα συμβόλων για οπτικοποίηση
+    grid = [['.' for _ in range(grid_size)] for _ in range(grid_size)]
+    # Ο πίνακας με τα κόστη των ενεργειών [cite: 64, 82]
+    weights = [[0 for _ in range(grid_size)] for _ in range(grid_size)]
+    
+    # 3. Τοποθέτηση Αρχικής Κατάστασης (S) στο (0,0) [cite: 78]
+    grid[0][0] = 'S'
+    weights[0][0] = 1 # Τυπικό κόστος για την αρχή
+    
+    # 4. Υπολογισμός και τοποθέτηση εμποδίων (#) [cite: 81]
+    all_cells = [(r, c) for r in range(grid_size) for c in range(grid_size) if (r, c) != (0,0)]
+    num_obstacles = int((grid_size ** 2) * obstacle_density)
+    obstacles = random.sample(all_cells, num_obstacles)
+    
+    for r, c in obstacles:
+        grid[r][c] = '#'
+        weights[r][c] = float('inf') # Τα εμπόδια έχουν "άπειρο" κόστος 
+        
+    # 5. Τοποθέτηση Στόχων (G) [cite: 83]
+    # Επιλέγουμε από τα κελιά που δεν είναι εμπόδια και δεν είναι η αρχή S
+    remaining_cells = [cell for cell in all_cells if cell not in obstacles]
+    goals = random.sample(remaining_cells, goal_states)
+    
+    for r, c in goals:
+        grid[r][c] = 'G'
+        
+    # 6. Ανάθεση τυχαίων κοστών στα ελεύθερα κελιά και τους στόχους [cite: 82]
+    for r in range(grid_size):
+        for c in range(grid_size):
+            if grid[r][c] != '#' and weights[r][c] == 0:
+                # Κόστος ομοιόμορφα από το 1 έως το weight_range [cite: 82]
+                weights[r][c] = random.randint(1, weight_range)
+                
+    return grid, weights
+
+def print_grid(grid, weights):
+    print("\n--- Πλέγμα Συμβόλων ---")
+    for row in grid:
+        print(" ".join(row))
+    
+    print("\n--- Κόστη Ενεργειών ---")
+    for row in weights:
+        print(" ".join(str(w).rjust(3) if w != float('inf') else "  #" for w in row))
+
+# Παράδειγμα κλήσης με τις τιμές της εκφώνησης [cite: 86]
+grid, weights = grid_generator(grid_size=10, obstacle_density=0.2, weight_range=9, goal_states=2, random_seed=42)
+print_grid(grid, weights)
