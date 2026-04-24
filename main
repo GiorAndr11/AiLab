@@ -1,54 +1,231 @@
 import random
+import time
+import heapq
+import math
+
+# =============================================================================
+# ΒΗΜΑ 1: ΓΕΝΝΗΤΡΙΑ ΠΛΕΓΜΑΤΟΣ
+# =============================================================================
 
 def grid_generator(grid_size, obstacle_density, weight_range, goal_states, random_seed):
-    # 1. Αρχικοποίηση γεννήτριας τυχαίων αριθμών με το seed [cite: 84, 86]
     random.seed(random_seed)
-    
-    # 2. Δημιουργία άδειου πλέγματος και πίνακα κοστών [cite: 80, 82]
-    # Το πλέγμα συμβόλων για οπτικοποίηση
     grid = [['.' for _ in range(grid_size)] for _ in range(grid_size)]
-    # Ο πίνακας με τα κόστη των ενεργειών [cite: 64, 82]
-    weights = [[0 for _ in range(grid_size)] for _ in range(grid_size)]
     
-    # 3. Τοποθέτηση Αρχικής Κατάστασης (S) στο (0,0) [cite: 78]
-    grid[0][0] = 'S'
-    weights[0][0] = 1 # Τυπικό κόστος για την αρχή
+    # [ΥΠΟΧΡΕΩΤΙΚΟ ΣΧΟΛΙΟ]: Εδώ καθορίζεται το κόστος των ενεργειών (1 έως weight_range)
+    weights = [[random.randint(1, weight_range) for _ in range(grid_size)] for _ in range(grid_size)]
     
-    # 4. Υπολογισμός και τοποθέτηση εμποδίων (#) [cite: 81]
+    grid[0][0] = 'S' 
     all_cells = [(r, c) for r in range(grid_size) for c in range(grid_size) if (r, c) != (0,0)]
     num_obstacles = int((grid_size ** 2) * obstacle_density)
     obstacles = random.sample(all_cells, num_obstacles)
     
     for r, c in obstacles:
         grid[r][c] = '#'
-        weights[r][c] = float('inf') # Τα εμπόδια έχουν "άπειρο" κόστος 
+        weights[r][c] = float('inf')
         
-    # 5. Τοποθέτηση Στόχων (G) [cite: 83]
-    # Επιλέγουμε από τα κελιά που δεν είναι εμπόδια και δεν είναι η αρχή S
     remaining_cells = [cell for cell in all_cells if cell not in obstacles]
     goals = random.sample(remaining_cells, goal_states)
-    
     for r, c in goals:
         grid[r][c] = 'G'
         
-    # 6. Ανάθεση τυχαίων κοστών στα ελεύθερα κελιά και τους στόχους [cite: 82]
-    for r in range(grid_size):
-        for c in range(grid_size):
-            if grid[r][c] != '#' and weights[r][c] == 0:
-                # Κόστος ομοιόμορφα από το 1 έως το weight_range [cite: 82]
-                weights[r][c] = random.randint(1, weight_range)
-                
-    return grid, weights
+    return grid, weights, goals
 
-def print_grid(grid, weights):
-    print("\n--- Πλέγμα Συμβόλων ---")
-    for row in grid:
+# =============================================================================
+# ΒΗΜΑ 2: ΔΟΜΕΣ ΚΑΙ ΕΥΡΕΤΙΚΕΣ
+# =============================================================================
+
+# [ΥΠΟΧΡΕΩΤΙΚΟ ΣΧΟΛΙΟ]: Σε αυτό το σημείο καθορίζονται τα περιεχόμενα ενός κόμβου
+class Node:
+    def __init__(self, position, parent=None, g=0, h=0):
+        self.position = position 
+        self.parent = parent      
+        self.g = g                
+        self.h = h                
+        self.f = g + h            
+
+    def __lt__(self, other):
+        return self.f < other.f
+
+# [ΥΠΟΧΡΕΩΤΙΚΟ ΣΧΟΛΙΟ]: Εδώ υπολογίζεται η τιμή της ευρετικής συνάρτησης Manhattan
+def heuristic_manhattan(p1, goals):
+    return min(abs(p1[0] - g[0]) + abs(p1[1] - g[1]) for g in goals)
+
+def heuristic_euclidean(p1, goals):
+    return min(math.sqrt((p1[0] - g[0])**2 + (p1[1] - g[1])**2) for g in goals)
+
+def heuristic_chebyshev(p1, goals):
+    return min(max(abs(p1[0] - g[0]), abs(p1[1] - g[1])) for g in goals)
+
+def get_neighbors(pos, grid_size, grid, allow_diagonals=False):
+    r, c = pos
+    dirs = [(-1,1), (0,1), (1,1), (1,0), (1,-1), (0,-1), (-1,-1), (-1,0)] if allow_diagonals else [(0,1), (1,0), (0,-1), (-1,0)]
+    res = []
+    for dr, dc in dirs:
+        nr, nc = r + dr, c + dc
+        if 0 <= nr < grid_size and 0 <= nc < grid_size and grid[nr][nc] != '#':
+            res.append((nr, nc))
+    return res
+
+def get_results(node, start_time, created, expanded):
+    # [ΥΠΟΧΡΕΩΤΙΚΟ ΣΧΟΛΙΟ]: Σε αυτό το σημείο δημιουργείται η λύση και το κόστος της λύσης
+    path = []
+    total_cost = node.g
+    curr = node
+    while curr:
+        path.append(curr.position)
+        curr = curr.parent
+    return path[::-1], total_cost, created, expanded, time.time() - start_time
+
+def visualize_grid(grid, path=None):
+    display_grid = [row[:] for row in grid]
+    if path:
+        for r, c in path:
+            if display_grid[r][c] not in ['S', 'G']:
+                display_grid[r][c] = '*'
+    for row in display_grid:
         print(" ".join(row))
-    
-    print("\n--- Κόστη Ενεργειών ---")
-    for row in weights:
-        print(" ".join(str(w).rjust(3) if w != float('inf') else "  #" for w in row))
 
-# Παράδειγμα κλήσης με τις τιμές της εκφώνησης [cite: 86]
-grid, weights = grid_generator(grid_size=10, obstacle_density=0.2, weight_range=9, goal_states=2, random_seed=42)
-print_grid(grid, weights)
+# =============================================================================
+# ΥΛΟΠΟΙΗΣΗ ΑΛΓΟΡΙΘΜΩΝ
+# =============================================================================
+
+def dls(grid, start, goals, grid_size, limit, allow_diagonals=False):
+    start_time = time.time()
+    # [ΥΠΟΧΡΕΩΤΙΚΟ ΣΧΟΛΙΟ]: Ενημέρωση του μετώπου της αναζήτησης (fringe)
+    stack = [(Node(start), 0)]
+    visited = {}
+    created, expanded = 1, 0
+    while stack:
+        # [ΥΠΟΧΡΕΩΤΙΚΟ ΣΧΟΛΙΟ]: Επιλέγεται ο επόμενος κόμβος που θα επισκεφθεί ο αλγόριθμος
+        curr_node, depth = stack.pop()
+        if grid[curr_node.position[0]][curr_node.position[1]] == 'G':
+            return get_results(curr_node, start_time, created, expanded)
+        if depth < limit:
+            expanded += 1
+            # [ΥΠΟΧΡΕΩΤΙΚΟ ΣΧΟΛΙΟ]: Επεκτείνεται ένας κόμβος και δημιουργούνται οι θυγατρικοί του
+            for next_pos in reversed(get_neighbors(curr_node.position, grid_size, grid, allow_diagonals)):
+                if next_pos not in visited or visited[next_pos] > depth + 1:
+                    visited[next_pos] = depth + 1
+                    # [ΥΠΟΧΡΕΩΤΙΚΟ ΣΧΟΛΙΟ]: Ενημέρωση του fringe με νέους κόμβους
+                    stack.append((Node(next_pos, curr_node, curr_node.g + 1), depth + 1))
+                    created += 1
+    return None
+
+def ucs(grid, weights, start, goals, grid_size, allow_diagonals=False):
+    start_time = time.time()
+    fringe, visited, created, expanded = [(0, Node(start))], {}, 1, 0
+    while fringe:
+        curr_g, curr_node = heapq.heappop(fringe)
+        if curr_node.position in visited and visited[curr_node.position] <= curr_g: continue
+        if grid[curr_node.position[0]][curr_node.position[1]] == 'G': return get_results(curr_node, start_time, created, expanded)
+        expanded += 1
+        visited[curr_node.position] = curr_g
+        for n_pos in get_neighbors(curr_node.position, grid_size, grid, allow_diagonals):
+            new_g = curr_g + weights[n_pos[0]][n_pos[1]]
+            if n_pos not in visited or new_g < visited[n_pos]:
+                heapq.heappush(fringe, (new_g, Node(n_pos, curr_node, new_g)))
+                created += 1
+    return None
+
+def best_first(grid, start, goals, grid_size, allow_diagonals=False):
+    start_time = time.time()
+    h_start = heuristic_manhattan(start, goals)
+    fringe, visited, created, expanded = [(h_start, Node(start, None, 0, h_start))], set(), 1, 0
+    while fringe:
+        _, curr_node = heapq.heappop(fringe)
+        if curr_node.position in visited: continue
+        if grid[curr_node.position[0]][curr_node.position[1]] == 'G': return get_results(curr_node, start_time, created, expanded)
+        expanded += 1
+        visited.add(curr_node.position)
+        for n_pos in get_neighbors(curr_node.position, grid_size, grid, allow_diagonals):
+            if n_pos not in visited:
+                h = heuristic_manhattan(n_pos, goals)
+                heapq.heappush(fringe, (h, Node(n_pos, curr_node, curr_node.g + 1, h)))
+                created += 1
+    return None
+
+def a_star(grid, weights, start, goals, grid_size, h_func=heuristic_manhattan, allow_diagonals=False):
+    start_time = time.time()
+    fringe, visited, created, expanded = [Node(start, None, 0, h_func(start, goals))], {}, 1, 0
+    while fringe:
+        curr = heapq.heappop(fringe)
+        if curr.position in visited and visited[curr.position] <= curr.f: continue
+        if grid[curr.position[0]][curr.position[1]] == 'G': return get_results(curr, start_time, created, expanded)
+        expanded += 1
+        visited[curr.position] = curr.f
+        for n_pos in get_neighbors(curr.position, grid_size, grid, allow_diagonals):
+            new_g = curr.g + weights[n_pos[0]][n_pos[1]]
+            new_node = Node(n_pos, curr, new_g, h_func(n_pos, goals))
+            if n_pos not in visited or new_node.f < visited[n_pos]:
+                heapq.heappush(fringe, new_node)
+                created += 1
+    return None
+
+def print_formatted_table(stats_dict, algorithms_list):
+    print(f"{'-'*115}")
+    print(f"{'Μετρική':<48} | " + " | ".join([f"{alg:<13}" for alg in algorithms_list]))
+    print(f"{'-'*115}")
+    metrics = [
+        ("Ποσοστό προβλημάτων χωρίς να βρεθεί λύση (%)", lambda n: (1 - stats_dict[n]["succ"]/50)*100),
+        ("Μέσος όρος κόστους λύσης", lambda n: stats_dict[n]["cost"]/stats_dict[n]["succ"] if stats_dict[n]["succ"]>0 else 0),
+        ("Μέσος όρος κόμβων στο δέντρο που δημιούργησε", lambda n: stats_dict[n]["cre"]/stats_dict[n]["succ"] if stats_dict[n]["succ"]>0 else 0),
+        ("Μέσος όρος κόμβων στο δέντρο που επισκέφτηκε", lambda n: stats_dict[n]["exp"]/stats_dict[n]["succ"] if stats_dict[n]["succ"]>0 else 0),
+        ("Μέσος όρος χρόνου εκτέλεσης (s)", lambda n: stats_dict[n]["time"]/stats_dict[n]["succ"] if stats_dict[n]["succ"]>0 else 0)
+    ]
+    for m_name, calc in metrics:
+        row = f"{m_name:<48} | " + " | ".join([f"{calc(alg):<13.5f}" for alg in algorithms_list])
+        print(row)
+
+# =============================================================================
+# ΕΚΤΕΛΕΣΗ
+# =============================================================================
+
+if __name__ == "__main__":
+    # --- ΒΗΜΑ 3 ---
+    print("\n" + "#"*80 + "\nΒΗΜΑ 3: ΑΝΑΛΥΤΙΚΗ ΚΑΤΑΓΡΑΦΗ & ΟΠΤΙΚΟΠΟΙΗΣΗ (15x15)\n" + "#"*80)
+    for s in [3, 2]:
+        grid, weights, goals = grid_generator(15, 0.2, 5, 2, s)
+        print(f"\n" + "="*40 + f"\nΕΚΤΕΛΕΣΗ ΓΙΑ SEED: {s} | ΣΤΟΧΟΙ: {goals}\n" + "="*40)
+        for name, alg_func in [("DLS", lambda: dls(grid,(0,0),goals,15,35)), ("UCS", lambda: ucs(grid,weights,(0,0),goals,15)), 
+                               ("BestFirst", lambda: best_first(grid,(0,0),goals,15)), ("A*", lambda: a_star(grid,weights,(0,0),goals,15))]:
+            res = alg_func()
+            print(f"\n>>> ΑΛΓΟΡΙΘΜΟΣ: {name}")
+            if res:
+                path, cost, cre, exp, dur = res
+                visualize_grid(grid, path)
+                print(f"\nΠΛΗΡΟΦΟΡΙΕΣ ΚΑΤΑΓΡΑΦΗΣ:")
+                print(f"- Βρέθηκε λύση: ΝΑΙ")
+                print(f"- Διαδρομή: {path}")
+                print(f"- Κόστος λύσης: {cost}")
+                print(f"- Κόμβοι που δημιούργησε ο αλγόριθμος: {cre}")
+                print(f"- Κόμβοι που επισκέφτηκε ο αλγόριθμος: {exp}")
+                print(f"- Χρονικό κόστος εκτέλεσης: {dur:.6f} s")
+            else:
+                print("- Βρέθηκε λύση: ΟΧΙ")
+
+    # --- ΒΗΜΑ 4 ---
+    print("\n" + "#"*80 + "\nΒΗΜΑ 4: ΠΙΝΑΚΕΣ ΣΤΑΤΙΣΤΙΚΗΣ ΑΝΑΛΥΣΗΣ (20x20)\n" + "#"*80)
+    scenarios = [(0.2, False, "20% Density, 4-dirs"), (0.2, True, "20% Density, 8-dirs"),
+                 (0.4, False, "40% Density, 4-dirs"), (0.4, True, "40% Density, 8-dirs")]
+    for d, di, title in scenarios:
+        print(f"\nΠΙΝΑΚΑΣ ΓΙΑ ΣΕΝΑΡΙΟ: {title}")
+        s4 = {n: {"cost":0, "cre":0, "exp":0, "time":0, "succ":0} for n in ["DLS", "UCS", "BestFirst", "A*"]}
+        for s in range(1, 51):
+            g, w, gls = grid_generator(20, d, 9, 1, s)
+            for n, res in [("DLS", dls(g,(0,0),gls,20,50,di)), ("UCS", ucs(g,w,(0,0),gls,20,di)), 
+                           ("BestFirst", best_first(g,(0,0),gls,20,di)), ("A*", a_star(g,w,(0,0),gls,20,heuristic_manhattan,di))]:
+                if res:
+                    s4[n]["cost"]+=res[1]; s4[n]["cre"]+=res[2]; s4[n]["exp"]+=res[3]; s4[n]["time"]+=res[4]; s4[n]["succ"]+=1
+        print_formatted_table(s4, ["DLS", "UCS", "BestFirst", "A*"])
+
+    # --- ΒΗΜΑ 5 ---
+    print("\n" + "#"*80 + "\nΒΗΜΑ 5: ΣΥΓΚΡΙΤΙΚΟΣ ΠΙΝΑΚΑΣ ΕΥΡΕΤΙΚΩΝ A* (20x20)\n" + "#"*80)
+    s5 = {n: {"cost":0, "cre":0, "exp":0, "time":0, "succ":0} for n in ["Manhattan", "Euclidean", "Chebyshev"]}
+    h_funcs = {"Manhattan": heuristic_manhattan, "Euclidean": heuristic_euclidean, "Chebyshev": heuristic_chebyshev}
+    for h_name, h_f in h_funcs.items():
+        for s in range(1, 51):
+            g, w, gls = grid_generator(20, 0.2, 9, 1, s)
+            res = a_star(g, w, (0,0), gls, 20, h_f, False)
+            if res:
+                s5[h_name]["cost"]+=res[1]; s5[h_name]["cre"]+=res[2]; s5[h_name]["exp"]+=res[3]; s5[h_name]["time"]+=res[4]; s5[h_name]["succ"]+=1
+    print_formatted_table(s5, ["Manhattan", "Euclidean", "Chebyshev"])
